@@ -7,7 +7,7 @@ Dezentraler Storage-Knoten im DeNet-Netzwerk; Aktivität ist auf der peaq-Chain 
 | Eigenschaft | Wert (06.12.2026) |
 |---|---|
 | Plattform | VM 101 auf Proxmox, 4 vCPU, 4 GiB RAM, 32 GB Disk, qemu-guest-agent aktiv |
-| OS | Ubuntu 26.04 LTS |
+| OS | Ubuntu 26.04.1 LTS (Kernel 7.0.0-44) |
 | IP | `192.168.129.208/23`, DNS AdGuard |
 | Version | **DeNode v4.1.4** (seit 05.11.2026) |
 | Datakeeper | Nr. 814, Wallet `0xE6Df64b9566eC163c661c0020d83D79F78b8DCBB` ([Subscan](https://peaq.subscan.io/account/0xE6Df64b9566eC163c661c0020d83D79F78b8DCBB?tab=transaction)) |

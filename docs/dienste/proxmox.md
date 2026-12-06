@@ -4,7 +4,7 @@
 
 | Eigenschaft | Wert (06.12.2026) |
 |---|---|
-| Version | Proxmox VE 9.2 (pve-manager 9.2.9, vor dem Update-Lauf), Debian 13 „trixie“ |
+| Version | Proxmox VE 9.3 (pve-manager 9.3.1, Kernel 7.0.14-32-pve), Debian 13 „trixie“ |
 | Hostname | `node1` (`node1.lan`) |
 | IP | `192.168.129.200/23` auf `vmbr0` (Bridge an `nic0`), Gateway `192.168.128.1` |
 | Repositories | `pve-no-subscription`, Ceph `no-subscription`; Enterprise-Repos deaktiviert; Tailscale-Repo |

@@ -31,7 +31,7 @@ flowchart TD
 | System | IP | Plattform | Aufgabe |
 |---|---|---|---|
 | Proximus Internet Box | `192.168.128.1` | Router | Gateway, DHCP, Portweiterleitung 55050 |
-| Proxmox VE (`node1`) | `192.168.129.200` | Intel N100, 12 GB RAM, 500 GB NVMe | Hypervisor |
+| Proxmox VE 9.3 (`node1`) | `192.168.129.200` | Intel N100, 12 GB RAM, 500 GB NVMe | Hypervisor |
 | DeNode | `192.168.129.208` | VM 101, Ubuntu 26.04 LTS | DeNet-Datakeeper (systemd, ohne Docker) |
 | AdGuard Home | `192.168.129.210` | CT 102, Debian 13 | DNS-Filter + lokale Namen |
 | nginx | `192.168.129.211` | CT 103, Debian 13 | Reverse Proxy, HTTPS |
