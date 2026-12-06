@@ -1,43 +1,33 @@
-# Historie und entfernte Projekte
+# Historie
 
-[Zur Übersicht](../README.md) · [Aktuelles Inventar](inventar.md)
+[Übersicht](../README.md)
 
-Die Historie bewahrt relevante Änderungen. Frühere Adressen und entfernte Komponenten dürfen nicht als Ist-Konfiguration übernommen werden. Datierte Anfragen sind nicht automatisch erfolgreich installierte Änderungen.
+| Datum | Änderung |
+|---|---|
+| März/April 2026 | Erste DeNode-Installation; zeitweise zwei Storages (QNAP + TrueNAS) parallel → Fehler „duplicate partition“. Danach nur noch QNAP. |
+| 03.–07.08.2026 | Proxmox, AdGuard, nginx eingerichtet; DeNode-VM neu aufgebaut (Ubuntu, systemd, kein Docker); Update auf v4.1.1 |
+| 14.08.2026 | DeNode v4.1.2 / v4.1.3-RC1 |
+| 17.08.2026 | Tailscale-Subnet-Router mit Route `192.168.128.0/23`; Router-Audit (nur 55050 offen) |
+| Ende Aug./Anf. Sep. 2026 | SMTP-Relay-Container (CT 105) für Brother-Scan-to-Mail getestet und wieder entfernt |
+| 07.–08.09.2026 | TrueNAS-VM neu aufgebaut (`.209`, RAIDZ3 aus 8 USB-/SATA-Platten), Scan-to-SMB, Telegram-Alarme, Härtung |
+| 10.09.2026 | Erste Version dieser Doku |
+| 12.09.2026 | TrueNAS-VM bleibt mit `io-error` stehen (USB-Platte) |
+| 13.09.2026 | nginx: VHosts `adguard`, `qnap` neu; `storage` auf TrueNAS `.209` korrigiert; Wildcard-Zertifikat |
+| 11.10.2026 | DeNode v4.1.3 |
+| 16./17.10.2026 | **TrueNAS stillgelegt.** USB-Verbindungen zu unzuverlässig; alle 8 Platten aus den USB-Gehäusen ausgebaut. Daten wurden nicht benötigt. |
+| 05.11.2026 | DeNode v4.1.4 |
+| 06.12.2026 | Live-Audit aller Systeme; **Netzmaske von Host und Containern von /24 auf /23 korrigiert**; **TrueNAS-VM 100 gelöscht**; `storage`/`truenas`-Einträge aus nginx und AdGuard entfernt; Updates auf allen Systemen; Doku komplett neu |
 
-| Datum / Zeitraum | Ereignis | Heutige Einordnung |
+## Warum TrueNAS weg ist
+
+Die TrueNAS-VM bekam ihre Platten per USB-Passthrough. Bei Stromausfällen und einzelnen wackligen USB-Bridges fielen immer wieder Platten weg, und am 12.09.2026 blieb die ganze VM mit `io-error` stehen. ZFS über USB ist dafür nicht gemacht. Statt Geld in neue Hardware zu stecken, läuft der Speicher jetzt nur noch über die QNAP. Ein künftiges NAS bekommt Platten nur über echte SATA-/HBA-Anschlüsse.
+
+## Früher vergebene Adressen
+
+| Adresse/ID | Früher | Heute |
 |---|---|---|
-| Vor August 2026; genaues Datum fehlt | Proxmox Mini-PC, getrennte Gäste, QNAP-NFS, AdGuard und Nginx eingerichtet | Basis des aktuellen Aufbaus, Einzelwerte teils unbekannt |
-| Juli 2026 laut Erinnerungsstand | TrueNAS unter `.206` als offline erwähnt | Durch September-Neuaufbau überholt |
-| 07.08.2026 | GitHub-Dokumentation gewünscht; DeNet-Update auf 4.1.1 angefragt | Dokumentationswunsch jetzt umgesetzt; App-Version dadurch nicht bewiesen |
-| 14.08.2026 | DeNet-Updates 4.1.2 und später 4.1.3-RC1 angefragt | Updatehistorie, kein sicherer Endversionsstand |
-| 17.08.2026 | Router-Audit abgeschlossen | Medium, DMZ/Bridged LAN Host aus, einzig TCP 55050, /23 und DHCP-Pool bestätigt |
-| 17.–18.08.2026 | Eigener Mailserver zu Hause und Domain-Mailalternativen besprochen | Später zurückgestellt, nicht als aktiver Dienst dokumentiert |
-| 04.09.2026 | Neue Homelab-Projekte, besonders Immich, besprochen | Planung; keine Installation bestätigt |
-| 04.09.2026 | Ein Dienst pro VM/LXC ausdrücklich festgelegt | Dauerhafter Architekturstandard |
-| 04.–05.09.2026 | Brother-Mailversuch und SMTP2GO-/Relay-Aufbau | Temporäres Projekt |
-| 05.09.2026 | Relay-CT `105`: `.212` kollidiert mit Tailscale; Wechsel auf `.209/23` | Historischer Fehlerfall, keine aktuelle Relay-IP |
-| 05.09.2026 | Windows-Tailscale beeinflusst lokale SSH-Tests | Lokale Tests zeitweise ohne Tailscale erfolgreich |
-| 05.–06.09.2026 | Brother-Funktion aktualisiert; direkte Mail funktioniert | Kein eigener Relay erforderlich |
-| 06.09.2026 | Relay-LXC, zugehörige DNS-Einträge und SMTP2GO-Account entfernt | Vollständig zurückgebaut |
-| 07.09.2026 | TrueNAS nach Löschung alter Daten neu eingerichtet | Aktiver neuer NAS-Stand; Löschung nicht als Restoreanweisung verstehen |
-| 07.09.2026 | Telegram statt E-Mail-Alerts, Pool-/Scrub-/SMART-Arbeiten bestätigt | Aktiv; exakte Pläne fehlen |
-| 07.09.2026 | Brother-Scanfreigabe und Dateinamenwahl abgeschlossen | Scan-to-Netzwerkordner funktioniert |
-| 08.09.2026 | TrueNAS `.209`, `admin-tsapanos`, `truenas_mt`, neues Admin-Home-Dataset, SSH und 2FA | Maßgeblicher Rollen-/Adressstand |
-| 08.09.2026 | Weitere TrueNAS-Admin-/Aufräumarbeiten und Härtungsprüfung abgeschlossen | Fertig bestätigt; Einzelmaßnahme am alten Konto nicht vollständig überliefert |
-| 10.09.2026 | Öffentliche, gegliederte Dokumentation aus verfügbaren Quellen erstellt | Keine Änderungen an produktiven Systemen |
-
-## Entfernt: SMTP-Relay
-
-- Ehemaliger LXC **CT `105`**.
-- Anfangs `.212` vorgesehen, dann wegen Tailscale-Konflikt auf `.209` geändert.
-- SMTP2GO und zugehörige Cloudflare-DNS-Einträge vorbereitet.
-- Nach erfolgreichem direktem Brother-Mailversand vollständig zurückgebaut.
-- `.209` wurde danach für TrueNAS wiederverwendet. Die ID darf nicht auf TrueNAS übertragen werden.
-
-## Überholt: TrueNAS-Pfad für denode
-
-Für den DeNet-Node ist ausschließlich QNAP-NFS als letzter Speicherstand überliefert. Frühere TrueNAS-Bezüge werden nicht wieder als Node-Mount eingebaut. Die genauen alten und aktuellen Pfade fehlen; es wird kein historischer Mountbefehl erfunden.
-
-## Fortschreibung
-
-Neue Einträge nennen Datum, tatsächlich ausgeführte Änderung und Ergebnis. Bei entfernten Komponenten aktiv genutzte Tabellen bereinigen und hier kurz den Grund festhalten. Keine Secrets, WAN-Adressen oder unbereinigten Konfigurationsausgaben hinzufügen.
+| `.206` | TrueNAS (bis 08.09.2026) | frei |
+| `.209` | SMTP-Relay CT 105, dann TrueNAS | frei |
+| `.205` | ältere QNAP-Adresse | frei |
+| VM 100 | TrueNAS | gelöscht |
+| CT 105 | SMTP-Relay | gelöscht |

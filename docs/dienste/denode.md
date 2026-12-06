@@ -1,68 +1,80 @@
-# denode – DeNet-Node
+# DeNode (DeNet-Datakeeper)
 
-[Zur Übersicht](../../README.md) · [Speicher](../speicher.md) · [Wartung](../betrieb.md)
+[Übersicht](../../README.md) · [QNAP](qnap.md) · [Betrieb](../betrieb.md)
 
-## Zweck und Ist-Konfiguration
+Dezentraler Storage-Knoten im DeNet-Netzwerk; Aktivität ist auf der peaq-Chain nachvollziehbar.
 
-| Eigenschaft | Letzter belegter Stand |
+| Eigenschaft | Wert (06.12.2026) |
 |---|---|
-| Systemname | `denode` – ausdrücklich nicht `dnode` |
-| FQDN / IP | Siehe [Inventar](../inventar.md) |
-| Plattform | Eigene Ubuntu Server 25.04 VM laut überliefertem Stand |
-| Installation | Nach GitHub-Anleitung, als systemd-Dienst |
-| Speicher | Ausschließlich QNAP über NFS; TrueNAS-Pfad entfernt |
-| Externe Verbindung | TCP 55050 auf Router und VM-Ziel; Mobilfunktest erfolgreich |
-| Basisschutz | UFW und unattended-upgrades bestätigt; genaue Regeln fehlen |
-| SSH | Lokale Tests nach Deaktivierung von Tailscale am Windows-Testclient; endgültige Key-only-Härtung nicht separat belegt |
+| Plattform | VM 101 auf Proxmox, 4 vCPU, 4 GiB RAM, 32 GB Disk, qemu-guest-agent aktiv |
+| OS | Ubuntu 26.04.1 LTS (Kernel 7.0.0-44) |
+| IP | `192.168.129.208/23`, DNS AdGuard |
+| Version | **DeNode v4.1.4** (seit 05.11.2026) |
+| Datakeeper | Nr. 814, Wallet `0xE6Df64b9566eC163c661c0020d83D79F78b8DCBB` ([Subscan](https://peaq.subscan.io/account/0xE6Df64b9566eC163c661c0020d83D79F78b8DCBB?tab=transaction)) |
+| Installation | Binary `/home/admin-tsapanos/denet/denode`, **kein Docker** |
+| Dienst | `denode.service` (systemd), läuft als `admin-tsapanos` |
+| Port | TCP 55050, im Router an diese VM weitergeleitet |
+| Speicher | QNAP per NFSv4.1 unter `/mnt/qnap`, Daten in `/mnt/qnap/denode_storage` |
 
-VM-ID, Ressourcen, Installationsverzeichnis, systemd-Unit, Programmdatei, Startargumente, Dienstkonto, NFS-Pfad und private Node-Identität sind nicht vollständig überliefert. Eine Wallet-/Node-Kennung oder ein Schlüssel wird nicht veröffentlicht.
+## systemd-Unit
 
-## Versionshistorie richtig lesen
+`/etc/systemd/system/denode.service` (Lizenz geschwärzt):
 
-| Datum | Überlieferte Angabe | Aussage |
-|---|---|---|
-| 07.08.2026 | Update auf 4.1.1 angefragt | Kein vollständiger abschließender Versionsnachweis verfügbar |
-| 14.08.2026 | Update auf 4.1.2 angefragt | Updatewunsch, nicht allein Installationsbeleg |
-| 14.08.2026 | Anschließend 4.1.3-RC1 angefragt | RC-Ziel genannt; produktive Installation nicht abschließend belegt |
-| Späterer Ausschnitt ohne genauen Versionswert | Erneut kompakte Updateanleitung gewünscht | Daraus lässt sich keine Version bestimmen |
+```ini
+[Unit]
+Description=DeNet DeNode
+Wants=network-online.target
+After=network-online.target remote-fs.target
+RequiresMountsFor=/mnt/qnap/denode_storage
 
-**Zuletzt tatsächlich installierte App-Version: nicht zuverlässig dokumentiert.** Auch Ubuntu 25.04 ist nur der letzte überlieferte OS-Stand, keine aktuelle Installations- oder Supportempfehlung.
+[Service]
+Type=simple
+User=admin-tsapanos
+Group=admin-tsapanos
+WorkingDirectory=/home/admin-tsapanos/denet
+EnvironmentFile=/etc/denode.env
+ExecStart=/home/admin-tsapanos/denet/denode --address 0xE6Df64b9566eC163c661c0020d83D79F78b8DCBB --license <LIZENZ>
+Restart=always
+RestartSec=10
 
-## Abhängigkeiten
+[Install]
+WantedBy=multi-user.target
+```
 
-Proxmox → Ubuntu-VM; QNAP → NFS-Mount → Node-Daten. Zusätzlich LAN/Gateway, gegebenenfalls DNS und die konfigurierte externe Portweiterleitung. Erst wenn der richtige NFS-Mount bereitsteht, darf die Node-Anwendung ihre Daten dort verwenden.
+`RequiresMountsFor` sorgt dafür, dass DeNode erst startet, wenn der QNAP-Mount da ist, und nie versehentlich auf die lokale VM-Disk schreibt.
 
-## Wartung und Update – vorgeschlagenes Runbook
+## NFS-Mount
 
-Die exakte ursprüngliche Download-/Updateprozedur fehlt. Daher gibt es bewusst keinen geratenen `curl | bash`- oder Binary-Ersetzungsbefehl. Das heute sichtbare [DeNetPRO/Node-Projekt](https://github.com/DeNetPRO/Node) belegt nicht automatisch den damals verwendeten Installationsweg.
+`/etc/fstab`:
 
-1. **Private Wiederherstellungsgrundlage:** tatsächliche Unit, Konfiguration, Node-Identität, Programmversion und Datenpfad sichern. Bisherige Sicherung ist nicht belegt.
-2. **NFS prüfen:** [Mountprüfung](../speicher.md) durchführen. Bei fehlendem QNAP-Mount nicht mit lokalem Ersatzpfad fortfahren.
-3. **Dienst identifizieren:** tatsächlich vorhandene Units ansehen. Nicht automatisch `denode.service` voraussetzen:
+```text
+192.168.129.124:/QNAP /mnt/qnap nfs defaults,vers=4.1,_netdev,nofail,x-systemd.automount 0 0
+```
 
-   ```bash
-   systemctl list-units --type=service --all
-   systemctl list-unit-files --type=service
-   ```
+## Update der Binary
 
-4. **Unit privat lesen:** In den folgenden Befehlen `<NODE_UNIT>` durch den ermittelten vollständigen Unitnamen ersetzen. Winkelklammern nicht mitkopieren.
+1. Neue offizielle `denode-linux-amd64` aus den DeNet-Releases laden.
+2. `sudo systemctl stop denode.service`
+3. `cp ~/denet/denode ~/denet/denode-backup-$(date +%Y%m%d)`
+4. Neue Binary nach `~/denet/denode` kopieren, `chmod +x ~/denet/denode`
+5. `sudo systemctl start denode.service`
+6. Prüfen: `systemctl status denode.service`, `journalctl -u denode.service -n 50 --no-pager` → „Status: RUNNING“, „Version: v…“, „Denode URL … reachable“
 
-   ```bash
-   sudo systemctl status <NODE_UNIT> --no-pager
-   sudo systemctl cat <NODE_UNIT>
-   sudo journalctl -u <NODE_UNIT> -n 100 --no-pager
-   ```
+Rollback: gesicherte Binary zurückkopieren und Dienst neu starten. Unit, Lizenz, Wallet und Storage bei Updates nicht anfassen.
 
-   Unit/Logs können Credentials enthalten. Aus `ExecStart`, eingebundenen Umgebungsdateien und Arbeitsverzeichnis den echten Installationsweg ableiten, nicht ins öffentliche Repo kopieren.
+## Prüfen
 
-5. **Zielrelease bewerten:** passende Plattform, stabile Version versus RC, Migration und Rückwärtskompatibilität anhand der zu dieser Installation gehörenden offiziellen Release-Anleitung klären.
-6. **Kontrolliert stoppen:** nur wenn die geprüfte Updateanleitung das vorsieht, `sudo systemctl stop <NODE_UNIT>` ausführen. Alte Programm-/Konfigurationsfassung privat für Rückkehr aufbewahren.
-7. **Update nach verifiziertem Verfahren ausführen.** Ohne passende Installationsdetails endet hier die rekonstruierbare exakte Anleitung.
-8. **Starten und prüfen:** `sudo systemctl start <NODE_UNIT>`, anschließend Status, Logs und Mount prüfen. Ein bloß laufender Prozess belegt noch keinen gesunden Node.
-9. **Anwendungsprüfung:** erwartete Aktivität im tatsächlich vorhandenen Node-Status prüfen; TCP 55050 lokal und von extern erreichbar. Ergebnis und Versionsausgabe ohne Identitätsdaten dokumentieren.
+```bash
+systemctl status denode.service
+journalctl -u denode.service -n 80 --no-pager
+findmnt /mnt/qnap
+df -h /mnt/qnap
+```
 
-Bei Fehlern nicht gleichzeitig OS, Node, NFS und Firewall ändern. Zur vorherigen Programmfassung nur zurückkehren, wenn Daten-/Konfigurationsmigrationen dies erlauben. Ein VM-Snapshot ist keine zugesicherte Rückabwicklung des externen NFS-Datenbestands.
+Im Log zeigen „Replication Summary“, „Datakeeper 814 Status: RUNNING“ und „Denode URL … Status: reachable“, dass der Knoten arbeitet. Nur „Prozess läuft“ reicht als Gesundheitsnachweis nicht.
 
-## Wiederaufbaugrenze
+## Sicherheit
 
-Eine funktional vergleichbare eigene VM, Netzwerk und QNAP-Abhängigkeit sind planbar. Derselbe Node mit identischer Identität und Datenzuordnung kann erst mit tatsächlicher Unit, Installationsquelle, privater Konfiguration und korrektem Datenpfad rekonstruiert werden. Keine zweite aktive Instanz mit derselben Node-Identität betreiben.
+- UFW: SSH nur aus dem LAN, 55050 offen.
+- SSH nur per Key, kein Root-Login.
+- Bekannte Schwäche: Die Lizenz steht im Startbefehl und ist für lokale Benutzer per `ps` sichtbar (siehe [Offene Punkte](../offene-punkte.md)).
