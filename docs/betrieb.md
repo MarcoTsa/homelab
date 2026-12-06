@@ -1,64 +1,50 @@
 # Betrieb und Wartung
 
-[Zur Übersicht](../README.md) · [Backups](backups.md) · [Fehlerbehebung](fehlerbehebung.md)
+[Übersicht](../README.md) · [Sicherheit](sicherheit.md)
 
-## Was bereits eingerichtet ist
+## Updates
 
-| Maßnahme | Belegter Stand |
-|---|---|
-| TrueNAS Telegram-Alerts | Erfolgreich eingerichtet und getestet am 07.09. |
-| TrueNAS Poolstatus / Scrub / SMART | Arbeiten bestätigt; genaue Intervalle und Ergebnisse fehlen |
-| denode unattended-upgrades | Laut Erinnerungsstand aktiviert |
-| Nginx UFW und SSH-Key | Bestätigt; Details siehe Zugangsmatrix |
-| Zentrales Monitoring / Uptime-Dashboard | Nicht dokumentiert |
-| Regelmäßige unabhängige Backups / Restoretests | Nicht dokumentiert |
-
-## Vorgeschlagene Routine, kein eingerichteter Zeitplan
-
-| Anlass | Tätigkeit | Erfolgskriterium |
+| System | Befehl | Hinweise |
 |---|---|---|
-| Nach Änderungen | Betroffenen Dienst und seine Abhängigkeiten testen | Tatsächliche Nutzerfunktion funktioniert |
-| Regelmäßig im Wartungsfenster | Kapazität, Dienstfehler, NAS-Zustand, Updatehinweise und Backupresultate ansehen | Keine ungeklärten Fehler oder fehlgeschlagenen Sicherungen |
-| Nach TrueNAS-/Alert-Änderung | Telegram-Test und Pool-/SMB-Prüfung | Test kommt an, Datenzugriff funktioniert |
-| Vor Gast-/Hostupdate | Wiederherstellbare Sicherung und Konsolenzugang sicherstellen | Privater Sicherungsbestand verfügbar |
-| Nach Restore | Rolle, Daten, DNS, Netzwerk und Dienstfunktion prüfen | Kriterien im Wiederaufbauplan erfüllt |
+| Proxmox | `sudo apt update && sudo apt full-upgrade` | nie nur `apt upgrade`; nach Kernel-Update Neustart |
+| DeNode-VM | `sudo apt update && sudo apt full-upgrade` | Neustart nur, wenn `/var/run/reboot-required` existiert |
+| Container | auf Proxmox: `sudo pct exec <ID> -- sh -c "apt update && apt full-upgrade -y"` | |
+| AdGuard Home | WebUI → *Check for updates* | |
+| DeNode-Binary | siehe [DeNode](dienste/denode.md#update-der-binary) | |
 
-Es werden keine erfundenen wöchentlichen Scrub- oder täglichen Backupjobs als Ist-Zustand eingetragen.
+**Neustart des Hosts:** `sudo qm shutdown 101` (DeNode sauber beenden), dann `sudo systemctl reboot`. Alle Gäste haben Autostart; DeNode startet 60 s verzögert.
 
-## Updateweg nach System
-
-| System | Vorgehensweise | Besondere Grenze |
-|---|---|---|
-| Proxmox | [Host-Wartung](dienste/proxmox.md) | Hostneustart betrifft Gäste; Version/Repositories fehlen |
-| TrueNAS | [WebUI-Update und Konfigurationssicherung](dienste/truenas.md) | Kein generisches apt-Upgrade |
-| denode | [Node-Update-Runbook](dienste/denode.md) | Unit, Pfad und Installationsweg müssen aus privater Konfiguration kommen |
-| Nginx | [Konfiguration prüfen und neu laden](dienste/netzwerkdienste.md) | Paketupdate zusätzlich nach tatsächlicher Distribution |
-| AdGuard | [Installationsabhängige Wartung](dienste/netzwerkdienste.md) | YAML und Daten sichern; Installationsart unbekannt |
-| Tailscale | [Subnet Router](dienste/netzwerkdienste.md) | Update kann Remotezugang unterbrechen; lokale Konsole vorhalten |
-| QNAP | Hersteller-Updateweg der installierten Firmware | Vorher NFS-abhängigen Node berücksichtigen; Firmwarestand unbekannt |
-| Brother | Herstellerweg passend zu Gerät/Feature | Funktionierendes Profil privat sichern; Version unbekannt |
-
-## Allgemeine Linux-Diagnose
-
-Nur auf passenden Linux-Systemen und mit den dort verfügbaren Werkzeugen. Nicht als Schreibanleitung für TrueNAS verstehen:
+## Gesundheitscheck in 1 Minute
 
 ```bash
-hostnamectl
-ip -br address
-ip route
-df -hT
-systemctl --failed
-sudo ss -lntup
+# Proxmox
+ssh admin-tsapanos@192.168.129.200 'qm list; sudo pct list; sudo pvesm status; uptime'
+# DeNode
+ssh admin-tsapanos@192.168.129.208 'systemctl is-active denode.service; findmnt /mnt/qnap; journalctl -u denode.service -n 30 --no-pager | grep -E "Status|Version|reachable"'
+# DNS + Proxy
+nslookup proxmox.tsapanos.com 192.168.129.210
+curl -sI https://proxmox.tsapanos.com | head -1
 ```
 
-Diese Ausgaben können mehr als Homelab-relevante Informationen enthalten. Nur bereinigte Ergebnisse veröffentlichen.
+## Komplett-Audit
 
-Bei einer normalen Debian-/Ubuntu-Instanz kann ein Wartungsfenster mit `sudo apt update` und `apt list --upgradable` vorbereitet werden. Das ist eine vorgeschlagene Paketübersicht, keine Zusage über unterstützte Releases oder einen geeigneten Distributionsupgradepfad. Den tatsächlichen Support- und Releaseweg vor einem Versionswechsel prüfen.
+Die Skripte unter [`scripts/`](../scripts/) lesen den kompletten Ist-Stand aus und schwärzen Passwörter/Tokens/Lizenzen:
 
-## Änderungsdokumentation
+```bash
+scp scripts/audit-proxmox.sh admin-tsapanos@192.168.129.200:~
+ssh -t admin-tsapanos@192.168.129.200 "sudo bash audit-proxmox.sh"   # Host + alle laufenden Container
+scp scripts/audit-denode.sh admin-tsapanos@192.168.129.208:~
+ssh -t admin-tsapanos@192.168.129.208 "bash audit-denode.sh"
+```
 
-1. Tatsächlich ausgeführte Änderung und Datum festhalten.
-2. Maßgebliche Dienstseite und gegebenenfalls Inventar anpassen.
-3. Funktionstest mit Ergebnis dokumentieren, ohne Secrets oder Rohlogs.
-4. Alte Zuordnung in der Historie erklären, wenn sie bei Fehlersuche relevant bleibt.
-5. Private Sicherung der geänderten Konfiguration aktualisieren; nicht ins öffentliche Repository legen.
+Ergebnis liegt jeweils als `~/homelab-audit-*.txt` im Home-Verzeichnis. Vor dem Teilen trotzdem selbst auf Geheimnisse und die WAN-IP prüfen.
+
+## Fehlersuche – erste Schritte
+
+| Symptom | Prüfen |
+|---|---|
+| Keine Webseiten im LAN | AdGuard: `ping 192.168.129.210`, `nslookup example.com 192.168.129.210`; CT 102 läuft? |
+| `*.tsapanos.com` geht nicht | Rewrite in AdGuard? `nginx -t` im CT 103? Zertifikat gültig (`certbot certificates`)? |
+| DeNode „unreachable“ | Router-Weiterleitung 55050, UFW auf der VM, `ss -tlnp | grep 55050` |
+| DeNode startet nicht | `findmnt /mnt/qnap` – ohne Mount startet der Dienst absichtlich nicht; QNAP erreichbar? |
+| Fernzugriff geht nicht | CT 104 läuft? Route `192.168.128.0/23` im Tailscale-Admin freigegeben? |

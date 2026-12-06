@@ -1,83 +1,79 @@
-# Netzwerk, DNS und Erreichbarkeit
+# Netzwerk, DNS, HTTPS und Fernzugriff
 
-[Zur Übersicht](../README.md) · [IP-Plan](inventar.md) · [Netzwerkdienste](dienste/netzwerkdienste.md)
+[Übersicht](../README.md) · [Inventar](inventar.md) · [Sicherheit](sicherheit.md)
 
-## Router und DHCP
+## Router (Proximus Internet Box)
 
-Letzter bestätigter Audit: **17.08.2026**, H02.
-
-| Einstellung | Bestätigter Zustand |
-|---|---|
-| Router | Proximus Internet Box, DSL |
-| Firewall | Medium |
-| DMZ | Aus |
-| Bridged LAN Host | Aus |
-| SIP/PPTP-Einstellungen | Unverändert; konkrete Werte fehlen |
-| Secondary Subnet | Deaktiviert |
-| DHCP und Gateway | Siehe [maßgebliche Werte](inventar.md) |
-| DNSv4 | AdGuard Home im Router hinterlegt; Funktion bestätigt |
-| Öffentliche IPv4-Weiterleitungen | Ausschließlich TCP 55050 → denode:55050 |
-
-Der Mobilfunktest bestätigte damals Port 55050 als offen und 22/80/443/8006/3389 als geschlossen. Das ist ein datierter IPv4-Test, keine vollständige Aussage über IPv6, UPnP oder alle denkbaren Ports. IPv6-Konfiguration und UPnP-Status sind nicht dokumentiert.
-
-## Portübersicht
-
-„Standardport“ beschreibt die Protokollkonvention, keine nachträglich belegte lokale Listener-Konfiguration. Es werden daraus keine neuen Firewallfreigaben abgeleitet.
-
-| Zweck | Protokoll / Port | Erreichbarkeit und Beleg |
+| Einstellung | Wert | Stand |
 |---|---|---|
-| DeNet | TCP 55050 | Routerweiterleitung auf `192.168.129.208:55050`, extern erfolgreich getestet |
-| Nginx SSH | TCP 22 | Lokaler UFW-Regelsatz 22/80/443 bestätigt |
-| Nginx HTTP/HTTPS | TCP 80/443 | UFW-Freigaben und HTTPS-Funktion bestätigt; keine WAN-Weiterleitung |
-| SSH anderer Systeme | TCP 22 als Standard | TrueNAS-Key-Zugang bestätigt; individuelle Firewallregeln nicht vollständig bekannt |
-| Proxmox WebUI | TCP 8006 als Standard | Üblicher Direktzugang; exakte Proxykonfiguration unbekannt |
-| DNS | UDP/TCP 53 als Standard | AdGuard als funktionierender DNSv4-Server belegt; individuelle ACLs unbekannt |
-| SMB | TCP 445 als Standard | TrueNAS-Netzwerkordner/Scan funktioniert; keine öffentliche Freigabe dokumentiert |
-| NFS | TCP/UDP 2049 als Standard | QNAP → denode bestätigt; Version und Zusatzports nicht dokumentiert |
-| Brother Mail | Nicht dokumentiert | Funktioniert direkt; Anbieter, Port, TLS-Modus nicht zuverlässig überliefert |
-| Tailscale | Keine dedizierte WAN-Weiterleitung dokumentiert | Remote-Zugriff über Subnet Router; nicht mit einem Exit Node gleichsetzen |
+| Firewall | Medium | Audit 17.08.2026 |
+| DMZ | aus | 17.08.2026 |
+| Portweiterleitung IPv4 | **nur TCP 55050 → `192.168.129.208:55050`** (DeNode) | 17.08.2026; DeNode meldet am 06.12.2026 „reachable“ |
+| DNS für DHCP-Clients | `192.168.129.210` (AdGuard) | 17.08.2026 |
+| IPv6 | aktiv – Geräte bekommen ein öffentliches Präfix per SLAAC | live 06.12.2026 |
+| UPnP | unbekannt | offen |
 
-NFSv3 kann weitere RPC-Ports benötigen. Ohne Protokollversion ist eine pauschale „nur 2049“-Firewallregel keine belastbare Wiederherstellungsvorgabe.
+> **Hinweis IPv6:** Der Router verteilt sich selbst per IPv6 als DNS-Server. Clients mit IPv6 können AdGuard dadurch umgehen. Siehe [Offene Punkte](offene-punkte.md).
 
-## DNS, Reverse Proxy und HTTPS
+## Namensauflösung (AdGuard Home)
 
 ```mermaid
-flowchart TD
-    Client["LAN-Client"] --> Resolver["DNS-Weg über Router oder AdGuard"]
-    Resolver --> AdGuard["AdGuard Home"]
-    AdGuard --> Upstream["Upstream nicht dokumentiert"]
-    Client -->|"HTTPS bei passendem DNS und VHost"| Nginx["Nginx"]
-    Nginx --> Backend["Konfiguriertes Backend"]
-    Cloudflare["Cloudflare: tsapanos.com"] -.->|"Records nicht vollständig überliefert"| Resolver
+flowchart LR
+    C["Client im LAN"] -->|"DNS :53"| AG["AdGuard Home .210"]
+    AG -->|"Rewrite *.tsapanos.com"| C
+    AG -->|"DoH"| Q9["Quad9 dns10.quad9.net"]
+    C -->|"HTTPS"| NX["nginx .211"]
+    NX --> PVE["Proxmox :8006"]
+    NX --> QNAP["QNAP :443"]
+    NX --> AGUI["AdGuard-WebUI :80"]
 ```
 
-Bestätigt sind die Domainverwaltung bei Cloudflare, besprochene Service-Subdomains, Nginx ohne Manager und funktionierendes HTTPS. Nicht bestätigt sind eine vollständige VHost-Liste, DNS-Rewrites in AdGuard, Upstream-DNS-Anbieter, Zertifikatsdateien, ACME-Challenge-Verfahren oder eine automatische Zertifikatserneuerung.
+Lokale Rewrites (live 06.12.2026):
 
-Keine A-Records mit einer WAN-IP aus dieser Dokumentation erzeugen. Für den Wiederaufbau ist eine privat gesicherte DNS-/Proxy-Konfiguration oder eine bewusste neue Konfiguration nötig.
+| Name | Antwort | Weg |
+|---|---|---|
+| `pve.tsapanos.com` | `192.168.129.200` | direkt (Port 8006) |
+| `proxmox.tsapanos.com` | `192.168.129.211` | über nginx |
+| `qnap.tsapanos.com` | `192.168.129.211` | über nginx |
+| `adguard.tsapanos.com` | `192.168.129.211` | über nginx |
+| `nginx.tsapanos.com` | `192.168.129.211` | direkt |
+| `denode.tsapanos.com` | `192.168.129.208` | direkt (SSH) |
 
-## Tailscale
+Details: [AdGuard Home](dienste/adguard.md).
 
-Der Subnet Router hat eine feste LAN-Adresse und erschließt das komplette /23. Tailscale-IPs, Gerätenamen, Grants/ACLs, Auth-Keys und konkrete Betriebssystemparameter sind nicht dokumentiert. Auth-Keys und andere Zugangsdaten gehören auch künftig nicht ins Repository.
+## HTTPS
 
-Bei den lokalen Windows-SSH-Tests am 05.09. wurde Tailscale zeitweise deaktiviert, weil es die Tests beeinflusste. Daraus folgt weder eine dauerhaft deaktivierte Nutzung noch eine allgemeine Empfehlung, das VPN abzuschalten.
+- Domain `tsapanos.com`, DNS bei **Cloudflare**.
+- **Let's Encrypt per DNS-01** (Certbot-Plugin `dns-cloudflare`) – dafür muss kein Port 80/443 ins Internet offen sein.
+- Ein **Wildcard-Zertifikat** `tsapanos.com` + `*.tsapanos.com` (ECDSA) für alle VHosts; Erneuerung automatisch über `certbot.timer`.
+- Details: [nginx](dienste/nginx.md).
 
-## Vorgeschlagene Funktionsprüfung nach Wiederherstellung
+## Fernzugriff (Tailscale)
 
-Auf einem Windows-PC im Heimnetz:
+- CT 104 ist **Subnet Router** für `192.168.128.0/23`. Von jedem Tailscale-Gerät sind damit alle LAN-Adressen erreichbar, auch Geräte ohne eigenes Tailscale.
+- Tailscale läuft zusätzlich direkt auf dem Proxmox-Host.
+- Keine Portweiterleitung für Tailscale nötig (UDP 41641 ausgehend / NAT-Traversal).
+- Details: [Tailscale](dienste/tailscale.md).
 
-```powershell
-ipconfig /all
-Test-NetConnection 192.168.128.1
-nslookup pve.tsapanos.com 192.168.129.210
-Test-NetConnection 192.168.129.211 -Port 443
-Test-NetConnection 192.168.129.209 -Port 22
-Test-NetConnection 192.168.129.209 -Port 445
+## Ports (live 06.12.2026)
+
+| System | Port | Dienst | Erreichbar aus |
+|---|---|---|---|
+| Proxmox | 22/tcp | SSH | LAN, Tailnet |
+| Proxmox | 8006/tcp | WebUI/API | LAN, Tailnet |
+| Proxmox | 3128/tcp | SPICE-Proxy | LAN |
+| DeNode | 22/tcp | SSH | nur `192.168.128.0/23` (UFW) |
+| DeNode | 55050/tcp | DeNode | **Internet** (Router-Weiterleitung) |
+| AdGuard | 53/udp+tcp, 80/tcp, 22/tcp | DNS, WebUI, SSH | nur `192.168.128.0/23` (UFW) |
+| nginx | 80/tcp, 443/tcp | HTTP→HTTPS, HTTPS | UFW: überall; keine Router-Weiterleitung |
+| nginx | 22/tcp | SSH | nur `192.168.128.0/23` (UFW) |
+| Tailscale-Router | 41641/udp | WireGuard | ausgehend |
+| QNAP | 2049/tcp | NFSv4.1 | Export `/QNAP` nur für `.208` |
+
+## Schnelltest aus dem LAN
+
+```bash
+ping -c1 192.168.128.1
+nslookup proxmox.tsapanos.com 192.168.129.210   # erwartet: 192.168.129.211
+curl -sI https://proxmox.tsapanos.com | head -1   # erwartet: HTTP/... 200
 ```
-
-1. Adresse und Maske müssen zum /23 passen; Gateway gemäß Inventar.
-2. Eine DNS-Antwort muss zum beabsichtigten Zugriffsweg passen. Da die Recordwerte fehlen, ist nicht jede Antwort automatisch richtig.
-3. TCP-Tests belegen nur den Verbindungsaufbau; danach tatsächlich WebUI, SSH oder SMB anmelden.
-4. Remote-Tailscale separat aus einem fremden Netz prüfen; lokale Tests und Remote-Tests nicht vermischen.
-5. Einen WAN-Test nur aus einem externen Netz durchführen. Den privaten Hostnamen oder die WAN-Adresse dafür privat verwenden und das Testergebnis ohne WAN-Adresse dokumentieren.
-
-Bei Fehlern: [systematische Fehlersuche](fehlerbehebung.md).

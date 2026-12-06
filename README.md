@@ -1,66 +1,64 @@
 # Homelab
 
-Ein selbst betriebenes Homelab mit **Proxmox**, getrennten VMs/LXC, **TrueNAS**, **AdGuard Home**, **Nginx** und **Tailscale**. Diese Dokumentation erklärt den laufenden Aufbau, hält Erfahrungen fest und dient als Grundlage für Wartung und Wiederaufbau.
+Mein selbst betriebenes Homelab: ein **Intel-N100-Mini-PC mit Proxmox VE**, darauf eine VM für einen **DeNet-Datakeeper (DeNode)** und drei schlanke LXC-Container für **AdGuard Home**, **nginx** (Reverse Proxy mit Let's-Encrypt-Wildcard-Zertifikat) und einen **Tailscale Subnet Router**. Als Speicher dient eine **QNAP TS-431P** per NFS.
 
-**Dokumentationsstand: 10. September 2026.** Maßgeblich ist jeweils die letzte bestätigte Änderung aus den verfügbaren Unterhaltungen. Die Systeme wurden für diese Dokumentation nicht verändert oder neu geprüft. Softwareversionen sind historische Belege, keine Aussage über die derzeit neueste Veröffentlichung.
+Die Doku dient mir als Betriebshandbuch und Wiederaufbauhilfe und soll anderen als Inspiration dienen.
 
-> **Reichweite:** Architektur, Adressplan und wesentliche Betriebsentscheidungen sind dokumentiert. Ein vollständiger, identischer Wiederaufbau ist noch nicht möglich: Ressourcen, Speicherzuordnungen, einzelne Konfigurationen und vorhandene Sicherungen sind nicht vollständig überliefert. Siehe [Quellen und Grenzen](docs/quellen-und-grenzen.md) und [offene Angaben](docs/offene-punkte.md).
+**Stand: 6. Dezember 2026** – per Live-Audit auf allen Systemen geprüft (Skripte unter [`scripts/`](scripts/)).
 
-## Schnell finden
-
-| Frage | Anlaufstelle |
-|---|---|
-| Welche IP, welchen Hostnamen oder welche Aufgabe hat ein System? | [Inventar und IP-Plan](docs/inventar.md) |
-| Wie hängen die Komponenten zusammen? | [Architektur](docs/architektur.md) |
-| Welche Ports sind erreichbar, wie funktionieren DNS und VPN? | [Netzwerk](docs/netzwerk.md) |
-| Wie melden sich Administratoren und SMB-Benutzer an? | [Zugänge und Standardkonfiguration](docs/zugang-und-standard.md) |
-| Wo liegen Daten und welche Rechte gelten? | [Speicher](docs/speicher.md) |
-| Wie warte oder aktualisiere ich einen Dienst? | [Betrieb und Wartung](docs/betrieb.md) sowie die Dienstseiten unten |
-| Ein Dienst funktioniert nicht – wo anfangen? | [Fehlerbehebung](docs/fehlerbehebung.md) |
-| Host oder Datenträger ausgefallen? | [Notfall und Wiederaufbau](docs/wiederaufbau.md) |
-| Welche Sicherungen sind belegt? | [Backupstatus und Sicherungsbedarf](docs/backups.md) |
-| Was ist noch geplant oder fehlt? | [Offene Punkte](docs/offene-punkte.md) |
-| Was wurde geändert oder entfernt? | [Historie](docs/historie.md) |
-
-## Architektur auf einen Blick
+## Architektur
 
 ```mermaid
 flowchart TD
-    Router["Proximus Internet Box"] --> LAN["LAN 192.168.128.0/23"]
-    LAN --> PVE["Proxmox Mini-PC"]
-    LAN --> QNAP["QNAP NAS"]
-    LAN --> Brother["Brother Scanner"]
-    PVE --> TN["TrueNAS VM"]
-    PVE --> DN["denode VM"]
-    PVE --> AG["AdGuard LXC"]
-    PVE --> NX["Nginx LXC"]
-    TS["Tailscale Subnet Router"] --> LAN
-    QNAP -->|"NFS"| DN
-    Brother -->|"SMB-Scans"| TN
+    Internet((Internet)) -->|"nur TCP 55050"| Router["Proximus Internet Box<br/>192.168.128.1"]
+    TSNet((Tailnet)) -.->|"WireGuard"| TS
+    Router --- LAN["LAN 192.168.128.0/23"]
+    LAN --- PVE["Proxmox VE · node1<br/>192.168.129.200"]
+    LAN --- QNAP["QNAP TS-431P<br/>192.168.129.124"]
+    LAN --- Brother["Brother MFP<br/>192.168.129.100"]
+    PVE --> DN["VM 101 · DeNode<br/>.208"]
+    PVE --> AG["CT 102 · AdGuard Home<br/>.210"]
+    PVE --> NX["CT 103 · nginx<br/>.211"]
+    PVE --> TS["CT 104 · Tailscale-Router<br/>.212"]
+    QNAP -->|"NFSv4.1 /QNAP"| DN
+    NX -->|"HTTPS-Proxy"| PVE
+    NX -->|"HTTPS-Proxy"| QNAP
+    NX -->|"HTTP-Proxy"| AG
 ```
 
-Der Tailscale-Router ist logisch eingezeichnet; seine genaue VM-/LXC-Zuordnung ist nicht belegt. Die Pfeile vom Proxmox-Host kennzeichnen Hosting, keine Netzwerkverkabelung.
+## Auf einen Blick
 
-## Diensthandbuch
+| System | IP | Plattform | Aufgabe |
+|---|---|---|---|
+| Proximus Internet Box | `192.168.128.1` | Router | Gateway, DHCP, Portweiterleitung 55050 |
+| Proxmox VE (`node1`) | `192.168.129.200` | Intel N100, 12 GB RAM, 500 GB NVMe | Hypervisor |
+| DeNode | `192.168.129.208` | VM 101, Ubuntu 26.04 LTS | DeNet-Datakeeper (systemd, ohne Docker) |
+| AdGuard Home | `192.168.129.210` | CT 102, Debian 13 | DNS-Filter + lokale Namen |
+| nginx | `192.168.129.211` | CT 103, Debian 13 | Reverse Proxy, HTTPS |
+| Tailscale-Router | `192.168.129.212` | CT 104, Debian 13 | Fernzugriff aufs ganze LAN |
+| QNAP TS-431P | `192.168.129.124` | NAS, 4 × 6 TB | NFS-Speicher für DeNode |
+| Brother MFP | `192.168.129.100` | Drucker/Scanner | Druck, Scan |
 
-| System | Dokumentation |
+## Inhalt
+
+| Thema | Seite |
 |---|---|
-| Proxmox und Gastverwaltung | [Proxmox](docs/dienste/proxmox.md) |
-| TrueNAS, SMB, Administrator und Benachrichtigungen | [TrueNAS](docs/dienste/truenas.md) |
-| AdGuard, Nginx und Tailscale | [Netzwerkdienste](docs/dienste/netzwerkdienste.md) |
-| DeNet-Node auf `denode` | [denode](docs/dienste/denode.md) |
-| Brother MFC-L5750DW und Scanabläufe | [Brother](docs/dienste/brother.md) |
+| Hardware, Gäste, IP-Plan | [Inventar](docs/inventar.md) |
+| LAN, Router, DNS, HTTPS, Fernzugriff | [Netzwerk](docs/netzwerk.md) |
+| SSH, Firewalls, Härtung | [Sicherheit](docs/sicherheit.md) |
+| Updates, Prüfbefehle, Audit | [Betrieb](docs/betrieb.md) |
+| Backups und Wiederaufbau | [Backup und Wiederaufbau](docs/backup-und-wiederaufbau.md) |
+| Was ist noch offen? | [Offene Punkte](docs/offene-punkte.md) |
+| Was hat sich wann geändert (inkl. TrueNAS)? | [Historie](docs/historie.md) |
+
+**Dienste:** [Proxmox](docs/dienste/proxmox.md) · [DeNode](docs/dienste/denode.md) · [AdGuard Home](docs/dienste/adguard.md) · [nginx](docs/dienste/nginx.md) · [Tailscale](docs/dienste/tailscale.md) · [QNAP](docs/dienste/qnap.md) · [Brother](docs/dienste/brother.md)
 
 ## Grundsätze
 
-- **Ein unabhängiger Dienst pro VM oder LXC.** Gemeinsam genutzte Hardware und Infrastruktur bleiben trotzdem gemeinsame Ausfallpunkte.
-- **Wenig öffentliche Angriffsfläche.** Als einzige öffentliche IPv4-Portweiterleitung ist TCP 55050 zum DeNet-Node bestätigt.
-- **Getrennte Rollen.** Administrative Zugänge und persönliche SMB-Nutzung sind getrennt.
-- **Keine Geheimnisse im Repository.** Private Adressen und technische Namen sind absichtlich enthalten. Passwörter, private Schlüssel, Tokens, Wiederherstellungscodes und WAN-Adressen gehören nicht hierher.
-- **Beleg vor Vermutung.** Bestätigter Betrieb, Zielstandard, vorgeschlagene Wiederherstellung und entfernte Projekte werden ausdrücklich getrennt.
+- **Ein Dienst pro VM/LXC.** Container für kleine Infrastrukturdienste, VM für DeNode.
+- **Kleine Angriffsfläche.** Einzige Portweiterleitung im Router ist TCP 55050 zu DeNode. Alles andere nur im LAN oder über Tailscale.
+- **Selbst gebaut statt Klickoberfläche.** nginx wird von Hand konfiguriert (kein Nginx Proxy Manager), DeNode läuft als Binary mit systemd (kein Docker).
+- **Kostenlos und sparsam.** Der N100 hat nur ~11 GiB nutzbaren RAM; neue Dienste müssen sich das teilen.
+- **Keine Geheimnisse im Repo.** Private LAN-Adressen stehen bewusst drin. Passwörter, Lizenzschlüssel, API-Tokens, private Schlüssel und die öffentliche WAN-IP nicht.
 
-## Lesen und pflegen
-
-Die Tabellen im [Inventar](docs/inventar.md) sind die maßgebliche Stelle für Adressen. Änderungen an Diensten werden zusätzlich auf ihrer Dienstseite und in der [Historie](docs/historie.md) festgehalten. Neue Anleitungen sind keine nachträglichen Belege für bereits umgesetzte Einstellungen.
-
-Für Leser anderer Homelabs: Die privaten Adressen sind Beispiele aus dieser konkreten Installation. Übernehmt sie nur nach Anpassung an euer eigenes Netz. Installationsversionen und nicht dokumentierte Pfade nicht blind übernehmen.
+> Die privaten Adressen gelten für dieses Netz. Wer etwas übernimmt, passt sie an das eigene Netz an.

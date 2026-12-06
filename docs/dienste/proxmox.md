@@ -1,62 +1,52 @@
-# Proxmox
+# Proxmox VE (`node1`)
 
-[Zur Übersicht](../../README.md) · [Inventar](../inventar.md) · [Wiederaufbau](../wiederaufbau.md)
+[Übersicht](../../README.md) · [Inventar](../inventar.md) · [Betrieb](../betrieb.md)
 
-## Zweck und Ist-Stand
-
-Proxmox ist der Virtualisierungshost auf einem Mini-PC. Er betreibt die TrueNAS- und denode-VM sowie die separaten AdGuard- und Nginx-LXC. NVMe für Proxmox und HDD-Passthrough an TrueNAS sind überliefert (H01). Host-IP und FQDN stehen im [Inventar](../inventar.md).
-
-Nicht dokumentiert sind Hostversion, CPU/RAM, Netzwerkbridge, Storage-IDs, Gastressourcen, Autostartkonfiguration und ein eingerichteter Backupjob. CT-ID `105` ist ausschließlich für den gelöschten SMTP-Relay belegt.
-
-## Zugriff
-
-Der übliche direkte Proxmox-Webzugang ist `https://192.168.129.200:8006`. Dieser Standardzugang ist für die Wiederherstellung nützlich; die genaue vorhandene URL-/Proxykonfiguration ist nicht überliefert. Bei einer Zertifikatswarnung Identität und Zertifikat prüfen, statt Warnungen pauschal zu ignorieren.
-
-`pve.tsapanos.com` ist der bekannte FQDN. Ein eigener SSH-Key und die weitere SSH-Härtung wurden geplant; aus den verfügbaren Auszügen lässt sich ihr Abschluss auf dem Host nicht separat belegen. Einen Proxmox-WebUI-Realm wie `@pam` nicht ohne Kenntnis des tatsächlichen Kontos voraussetzen.
-
-## Wartung – vorgeschlagener Ablauf
-
-1. Wartungsfenster festlegen: Alle lokalen Gäste können vom Hostneustart betroffen sein.
-2. Vorher sicherstellen, dass ein brauchbares Gastbackup und die separate Sicherung wichtiger Nutzdaten existieren; aktueller Bestand siehe [Backupstatus](../backups.md).
-3. Gast- und Hostversion, Speicherbelegung sowie Release-Hinweise prüfen.
-4. Paketupdates über den zur installierten Proxmox-Version passenden Updateweg durchführen. Keine geratenen Repository-URLs oder Subscription-Einstellungen eintragen.
-5. Vor nötigem Neustart speicherabhängige Anwendungen kontrolliert beenden; TrueNAS erst nach seinen Clients herunterfahren.
-6. Nach Hoststart zuerst Netzwerk-/Speichergrundlagen, dann abhängige Dienste starten. Eine vorhandene automatische Reihenfolge ist nicht belegt.
-7. WebUI, Gastzustände, TrueNAS-Pool, DNS, NFS-Mount und Node-Funktion prüfen.
-
-### Übliche lesende Proxmox-Befehle
-
-Nur auf dem Proxmox-Host und mit passender Berechtigung:
-
-```bash
-pveversion -v
-qm list
-pct list
-pvesm status
-```
-
-Für eine **tatsächlich bekannte** ID:
-
-```bash
-qm config <VM_ID>
-pct config <CT_ID>
-```
-
-Die spitzen Platzhalter sind nicht ausführbar; vor Nutzung ersetzen. Ausgaben können interne oder sensible Werte enthalten und werden nicht ungeprüft in Git übernommen.
-
-## Konfigurationsorte
-
-Dies sind Standardorte von Proxmox/Linux, keine Kopie der vorhandenen Dateien:
-
-| Ort | Bedeutung |
+| Eigenschaft | Wert (06.12.2026) |
 |---|---|
-| `/etc/pve/qemu-server/<VM_ID>.conf` | VM-Konfiguration, unter anderem Diskzuordnung |
-| `/etc/pve/lxc/<CT_ID>.conf` | LXC-Konfiguration |
-| `/etc/pve/storage.cfg` | Proxmox-Storage-Definitionen |
-| `/etc/network/interfaces` | Häufiger Ort der Host-Netzwerkkonfiguration |
+| Version | Proxmox VE 9.2 (pve-manager 9.2.9, vor dem Update-Lauf), Debian 13 „trixie“ |
+| Hostname | `node1` (`node1.lan`) |
+| IP | `192.168.129.200/23` auf `vmbr0` (Bridge an `nic0`), Gateway `192.168.128.1` |
+| Repositories | `pve-no-subscription`, Ceph `no-subscription`; Enterprise-Repos deaktiviert; Tailscale-Repo |
+| Firewall | Proxmox-Firewall aktiv, `policy_in: DROP` auf Cluster-Ebene; Gast-NICs mit `firewall=1` |
+| Zusatzdienste | Tailscale (eigener Knoten), smartd, postfix (nur lokal für Systemmails) |
+| Benutzer | `root@pam`, `admin-tsapanos@pam` |
 
-Konfigurationen privat sichern und als Referenz verwenden. Beim Neuaufbau nicht das gesamte `/etc/pve` blind überschreiben. HDD-Passthrough erst nach Abgleich der richtigen Datenträger wiederherstellen.
+## Speicher
 
-## Wiederherstellung und Erfolgskriterien
+```text
+nvme0n1  Crucial P1 500 GB
+├─ p2   1 GB    /boot/efi
+└─ p3   465 GB  LVM-VG "pve"
+   ├─ swap   8 GB
+   ├─ root  96 GB  ext4  /
+   ├─ data 338 GB  LVM-thin  (Gastdisks)
+   └─ frei  16 GB
+```
 
-Siehe [zentralen Notfallplan](../wiederaufbau.md). Erfolgreich ist die Basis, wenn die WebUI direkt per IP erreichbar ist, vorgesehene Storages verfügbar sind, Gäste ohne Adresskonflikt starten und die richtigen HDDs ausschließlich der vorgesehenen TrueNAS-Instanz zur Verfügung stehen.
+| Storage | Typ | Inhalt |
+|---|---|---|
+| `local` | Verzeichnis `/var/lib/vz` | ISOs, Templates, Backups, Import |
+| `local-lvm` | LVM-thin `pve/data` | VM- und CT-Disks |
+
+NVMe-Zustand 06.12.2026: SMART PASSED, 1 % verbraucht, ~7.700 Betriebsstunden, 35 °C.
+
+## Gäste
+
+Siehe [Inventar](../inventar.md#gäste-auf-proxmox). DeNode startet mit `startup: up=60`, damit Netzwerk und NFS bereitstehen.
+
+## Zugang
+
+- WebUI: `https://192.168.129.200:8006` oder `https://proxmox.tsapanos.com` (über nginx).
+- SSH: `ssh admin-tsapanos@192.168.129.200`, Root-Login per SSH ist gesperrt, Adminrechte über `sudo`.
+
+## Wartung
+
+```bash
+sudo apt update && sudo apt full-upgrade     # nie nur "apt upgrade" auf Proxmox
+pveversion
+qm list; pct list
+sudo pvesm status
+```
+
+Nach Kernel-Updates Neustart planen: DeNode vorher mit `qm shutdown 101` sauber stoppen; alle Gäste starten automatisch wieder.
